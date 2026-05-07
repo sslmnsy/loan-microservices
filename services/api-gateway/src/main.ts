@@ -125,6 +125,33 @@ app.get('/api/audit/:id', async (req, res) => {
 });
 
 // ==============================
+// HEALTH SERVICE
+// ==============================
+app.get('/api/health/services', async (_req, res) => {
+  const services = [
+    { name: 'loan-core', urls: LOAN_CORE_SERVERS.map(u => u + '/loans/health') },
+    { name: 'audit', urls: [AUDIT_URL + '/health'] },
+  ];
+
+  const results = await Promise.all(
+    services.flatMap(svc =>
+      svc.urls.map(url =>
+        axios.get(url, { timeout: 2000 })
+          .then(r => ({ service: svc.name, url, status: 'up', data: r.data }))
+          .catch(() => ({ service: svc.name, url, status: 'down', data: null }))
+      )
+    )
+  );
+
+  const allUp = results.every(r => r.status === 'up');
+  res.status(allUp ? 200 : 207).json({
+    overall: allUp ? 'healthy' : 'degraded',
+    timestamp: new Date().toISOString(),
+    services: results,
+  });
+});
+
+// ==============================
 // START SERVER
 // ==============================
 const server = app.listen(PORT, () => {
